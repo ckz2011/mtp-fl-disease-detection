@@ -44,6 +44,9 @@ for i, bar in enumerate(bar3):
     ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.01, 
             f'{bar.get_height():.2f}', ha='center', va='bottom', fontsize=10)
 
-# Display the chart
+# Save the chart as a PNG file
 plt.tight_layout()
+plt.savefig('performance_metrics_by_variant.png')
+
+# Display the chart
 plt.show()
