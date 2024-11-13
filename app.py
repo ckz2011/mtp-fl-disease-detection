@@ -8,6 +8,9 @@ from tensorflow.keras.layers import Conv2D, MaxPooling2D, Flatten, Dense, Dropou
 from tensorflow.keras.applications import VGG16
 from tensorflow.keras.optimizers import Adam
 from tensorflow.keras.preprocessing.image import ImageDataGenerator
+import json
+import h5py
+import numpy as np
 
 app = Flask(__name__)
 
@@ -47,8 +50,8 @@ model_input_shape = (224, 224, 3)  # Assuming images are resized to 224x224 pixe
 pneumonia_model = create_transfer_learning_model(model_input_shape)
 
 # Load the pre-trained model if it exists
-if os.path.exists('pneumonia_model.h5'):
-    pneumonia_model = load_model('pneumonia_model.h5')
+if os.path.exists('dummy/pneumonia_model.h5'):
+    pneumonia_model = load_model('dummy/pneumonia_model.h5')
 
 # Data Augmentation for training
 train_datagen = ImageDataGenerator(
@@ -64,8 +67,8 @@ train_datagen = ImageDataGenerator(
 
 validation_datagen = ImageDataGenerator(rescale=1./255)
 
-train_data_dir = '/Users/bala.krishana/Downloads/chest_xray/chest_xray/train/'
-validation_data_dir = '/Users/bala.krishana/Downloads/chest_xray/chest_xray/val/'
+train_data_dir = '/Users/bala.krishana/Downloads/Data/chest_xray/chest_xray/train/'
+validation_data_dir = '/Users/bala.krishana/Downloads/Data/chest_xray/chest_xray/val/'
 
 train_generator = train_datagen.flow_from_directory(
     train_data_dir,
@@ -82,7 +85,7 @@ validation_generator = validation_datagen.flow_from_directory(
 )
 
 # Check if model needs training
-if not os.path.exists('pneumonia_model.h5'):
+if not os.path.exists('dummy/pneumonia_model.h5'):
     pneumonia_model.compile(optimizer=Adam(learning_rate=1e-4), loss='binary_crossentropy', metrics=['accuracy'])
 
     # Train the model
@@ -95,7 +98,7 @@ if not os.path.exists('pneumonia_model.h5'):
     )
 
     # Save the trained model
-    pneumonia_model.save('pneumonia_model.h5')
+    pneumonia_model.save('dummy/pneumonia_model.h5')
 
 def preprocess_image(image_path):
     img = Image.open(image_path)
@@ -152,21 +155,82 @@ def predict():
 
 @app.route('/update_weights', methods=['POST'])
 def update_model_weights():
-    data = request.get_json()
-
-    if 'weights_path' not in data:
+    data = request.get_json()  # Get JSON data from the request body
+    
+    if not data or 'weights_path' not in data:
         return jsonify({'error': 'Incomplete data. Please provide the path to the new model weights.'}), 400
+    
+    # For simplicity, we are assuming 'weights_path' is a key with model weights as JSON
+    weights_data = data['weights_path']
+    
+    print(weights_data)
+    print("Type of weights_data:", type(weights_data))
+    
+    # If you are expecting to save the weights to a file:
+    # weights_file_path = '/Users/bala.krishana/Desktop/Projects/mtp-fl-disease-detection/new_weights.json'
+    
+    weights_file_path = '/Users/bala.krishana/Desktop/Projects/mtp-fl-disease-detection/new_weights.h5'
+    
+    
+    # weights_data = {
+    #     'conv2d': [np.random.rand(3, 3, 3, 32), np.random.rand(32)],  # Kernel and bias for Conv2D layer
+    #     'flatten': [],  # Flatten layer does not have weights
+    #     'dense': [np.random.rand(25088, 512), np.random.rand(64)],  # Kernel and bias for dense layer
+    #     'dropout': [],  # Dropout layer does not have weights
+    #     'dense_1': [np.random.rand(512, 1), np.random.rand(1)]  # Kernel and bias for dense_1 layer
+    # }
+    
+    weights_data = {
+        'vgg16': [
+            np.random.rand(3, 3, 3, 32),  # Example shapes for VGG16 layer 1 weights (this is just an example, adjust based on actual shapes)
+            np.random.rand(32)  # Example shapes for VGG16 layer 1 biases
+        ],  # Add all other layers for VGG16 if needed
+        'flatten': [],  # Flatten layer does not have weights
+        'dense': [
+            np.random.rand(25088, 512),  # Kernel weights for the dense layer
+            np.random.rand(512)  # Bias weights for the dense layer
+        ],
+        'dropout': [],  # Dropout layer does not have weights
+        'dense_1': [
+            np.random.rand(512, 1),  # Kernel weights for the dense_1 layer
+            np.random.rand(1)  # Bias weights for the dense_1 layer
+        ]
+    }
+    
+    pneumonia_model.summary()
+    
+    for layer in pneumonia_model.layers:
+        print(f"Layer {layer.name} weights shapes: {[w.shape for w in layer.get_weights()]}")
 
-    new_weights_path = data['weights_path']
-
-    if not os.path.exists(new_weights_path):
-        return jsonify({'error': 'File not found.'}), 404
-
+    
     try:
-        pneumonia_model.load_weights(new_weights_path)
-    except Exception as e:
-        return jsonify({'error': 'Failed to load new weights: ' + str(e)}), 500
+        with h5py.File(weights_file_path, 'w') as f:
+            for layer_name, weights in weights_data.items():
+                for i, weight in enumerate(weights):
+                    f.create_dataset(f"{layer_name}_{i}", data=weight)
+    
+    # try:
+    #     with open(weights_file_path, 'w') as f:
+    #         json.dump(weights_data, f)  # Save weights to file (or process as needed)
+        
+        # Optionally, load the model and update the weights here:
+        # pneumonia_model.load_weights(weights_file_path)
+        
+        with h5py.File(weights_file_path, 'r') as f:
+            for layer in pneumonia_model.layers:
+                layer_weights = []
+                i = 0
+                while f"{layer.name}_{i}" in f:
+                    layer_weights.append(np.array(f[f"{layer.name}_{i}"]))
+                    i += 1
+                if layer_weights:
+                    layer.set_weights(layer_weights)
 
+
+    except Exception as e:
+        print(e)
+        return jsonify({'error': f'Failed to load new weights: {str(e)}'}), 500
+    
     return jsonify({'message': 'Model weights updated successfully'}), 200
 
 if __name__ == '__main__':
