@@ -8,7 +8,7 @@ import argparse
 from pathlib import Path
 
 from fl_disease.config import Config
-from fl_disease.data import make_generators
+from fl_disease.data import make_datasets
 from fl_disease.model import build_model
 
 
@@ -22,9 +22,9 @@ def main():
     if not (cfg.train_dir and cfg.val_dir):
         raise SystemExit("Set FL_TRAIN_DIR and FL_VAL_DIR to the dataset folders.")
 
-    train_gen, val_gen = make_generators(cfg.train_dir, cfg.val_dir, cfg.image_size, cfg.batch_size)
+    train_ds, val_ds = make_datasets(cfg.train_dir, cfg.val_dir, cfg.image_size, cfg.batch_size)
     model = build_model(cfg.architecture, cfg.input_shape, cfg.pretrained, cfg.learning_rate)
-    model.fit(train_gen, validation_data=val_gen, epochs=args.epochs)
+    model.fit(train_ds, validation_data=val_ds, epochs=args.epochs)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     model.save(args.out)
     print(f"Saved model to {args.out}")

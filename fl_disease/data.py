@@ -26,23 +26,45 @@ def preprocess_image(source: str | Path | BinaryIO, image_size=(224, 224)) -> np
     return np.expand_dims(array, axis=0)
 
 
-def make_generators(train_dir: Path, val_dir: Path, image_size=(224, 224), batch_size=32):
-    """Training (augmented) and validation generators from class sub-folders,
-    e.g. ``train/NORMAL`` and ``train/PNEUMONIA``."""
-    from keras.preprocessing.image import ImageDataGenerator
+def _augmenter():
+    import keras
+    from keras import layers
+    return keras.Sequential([
+        layers.RandomRotation(20 / 360, fill_mode="nearest"),
+        layers.RandomTranslation(0.2, 0.2, fill_mode="nearest"),
+        layers.RandomZoom(0.2, fill_mode="nearest"),
+        layers.RandomFlip("horizontal"),
+    ], name="augmentation")
 
-    train_gen = ImageDataGenerator(
-        rescale=1.0 / 255,
-        rotation_range=20,
-        width_shift_range=0.2,
-        height_shift_range=0.2,
-        shear_range=0.2,
-        zoom_range=0.2,
-        horizontal_flip=True,
-        fill_mode="nearest",
-    ).flow_from_directory(str(train_dir), target_size=image_size,
-                          batch_size=batch_size, class_mode="binary")
-    val_gen = ImageDataGenerator(rescale=1.0 / 255).flow_from_directory(
-        str(val_dir), target_size=image_size, batch_size=batch_size,
-        class_mode="binary", shuffle=False)
-    return train_gen, val_gen
+
+def load_dataset(directory: Path, image_size=(224, 224), batch_size=32,
+                 shuffle: bool = False, augment: bool = False, seed: int = 0):
+    """tf.data pipeline of (images scaled to [0, 1], binary labels) from class
+    sub-folders, e.g. ``train/NORMAL`` and ``train/PNEUMONIA`` (alphabetical
+    order gives NORMAL=0, PNEUMONIA=1)."""
+    import keras
+    import tensorflow as tf
+
+    ds = keras.utils.image_dataset_from_directory(
+        str(directory), labels="inferred", label_mode="binary", color_mode="rgb",
+        image_size=image_size, batch_size=batch_size, shuffle=shuffle, seed=seed)
+    num_samples = len(ds.file_paths)
+    ds = ds.map(lambda x, y: (x / 255.0, y), num_parallel_calls=tf.data.AUTOTUNE)
+    if augment:
+        aug = _augmenter()
+        ds = ds.map(lambda x, y: (aug(x, training=True), y), num_parallel_calls=tf.data.AUTOTUNE)
+    return ds.prefetch(tf.data.AUTOTUNE), num_samples
+
+
+def make_datasets(train_dir: Path, val_dir: Path, image_size=(224, 224), batch_size=32):
+    """Augmented, shuffled training set and plain validation set."""
+    train_ds, _ = load_dataset(train_dir, image_size, batch_size, shuffle=True, augment=True)
+    val_ds, _ = load_dataset(val_dir, image_size, batch_size)
+    return train_ds, val_ds
+
+
+def to_arrays(ds):
+    """Materialise a dataset into numpy arrays (fine for chest X-ray dataset sizes)."""
+    import numpy as np
+    xs, ys = zip(*[(x.numpy(), y.numpy()) for x, y in ds])
+    return np.concatenate(xs), np.concatenate(ys).ravel()

@@ -14,24 +14,11 @@ import csv
 from pathlib import Path
 
 import keras
-import numpy as np
 
 from fl_disease.config import Config
-from fl_disease.data import make_generators
+from fl_disease.data import load_dataset, to_arrays
 from fl_disease.federated import ClientUpdate, fedavg, partition_indices
 from fl_disease.model import build_model
-
-
-def load_arrays(generator):
-    """Materialise a directory generator into arrays (fine for the chest X-ray
-    dataset size; use tf.data for much larger datasets)."""
-    xs, ys = [], []
-    generator.reset()
-    for _ in range(len(generator)):
-        x, y = next(generator)
-        xs.append(x)
-        ys.append(y)
-    return np.concatenate(xs), np.concatenate(ys)
 
 
 def main():
@@ -49,8 +36,9 @@ def main():
     if not (cfg.train_dir and cfg.val_dir):
         raise SystemExit("Set FL_TRAIN_DIR and FL_VAL_DIR to the dataset folders.")
 
-    train_gen, val_gen = make_generators(cfg.train_dir, cfg.val_dir, cfg.image_size, cfg.batch_size)
-    x_train, y_train = load_arrays(train_gen)
+    train_ds, _ = load_dataset(cfg.train_dir, cfg.image_size, cfg.batch_size)
+    val_ds, _ = load_dataset(cfg.val_dir, cfg.image_size, cfg.batch_size)
+    x_train, y_train = to_arrays(train_ds)
     parts = partition_indices(y_train, args.clients, iid=not args.non_iid,
                               alpha=args.alpha, seed=args.seed)
     for i, idx in enumerate(parts):
@@ -75,7 +63,7 @@ def main():
                                 batch_size=cfg.batch_size, verbose=0)
                 updates.append(ClientUpdate(local_model.get_weights(), len(idx), str(cid)))
             global_model.set_weights(fedavg(updates))
-            loss, acc = global_model.evaluate(val_gen, verbose=0)
+            loss, acc = global_model.evaluate(val_ds, verbose=0)
             writer.writerow([rnd, f"{loss:.4f}", f"{acc:.4f}"])
             print(f"round {rnd}: val_loss={loss:.4f} val_accuracy={acc:.4f}")
 

@@ -9,7 +9,7 @@ import numpy as np
 import requests
 
 from fl_disease.config import Config
-from fl_disease.data import make_generators
+from fl_disease.data import load_dataset
 from fl_disease.model import build_model
 
 
@@ -28,15 +28,16 @@ def main():
     with np.load(io.BytesIO(resp.content)) as data:
         model.set_weights([data[k] for k in sorted(data.files, key=lambda k: int(k.split("_")[-1]))])
 
-    train_gen, _ = make_generators(args.data, args.data, cfg.image_size, cfg.batch_size)
-    model.fit(train_gen, epochs=args.epochs)
+    train_ds, num_samples = load_dataset(args.data, cfg.image_size, cfg.batch_size,
+                                         shuffle=True, augment=True)
+    model.fit(train_ds, epochs=args.epochs)
 
     buf = io.BytesIO()
     np.savez(buf, **{f"w_{i}": w for i, w in enumerate(model.get_weights())})
     buf.seek(0)
     resp = requests.post(f"{args.server}/federated/update",
                          files={"weights": ("update.npz", buf)},
-                         data={"num_samples": train_gen.samples, "client_id": args.client_id},
+                         data={"num_samples": num_samples, "client_id": args.client_id},
                          timeout=300)
     print(resp.status_code, resp.json())
 
