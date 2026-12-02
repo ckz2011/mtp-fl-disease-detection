@@ -7,7 +7,7 @@ Hospitals cannot easily pool patient images to train diagnostic models, because 
 The project has two parts:
 
 - **This repository**: model training, the federated server (Flask API), evaluation and measurement scripts.
-- **[mtp-fl-frontend](https://github.com/ckz2011/mtp-fl-frontend)**: an Expo / React Native app that gets predictions from the server and also runs the model on the device with TensorFlow.js (`tfjs_model/`).
+- **[mtp-fl-frontend](https://github.com/ckz2011/mtp-fl-frontend)**: an Expo / React Native app that sends X-rays to the server for prediction and shows the state of federated training. `tfjs_model/` holds a TensorFlow.js conversion of the model, prepared for on-device inference.
 
 ![System overview](images/system_design.png)
 
@@ -29,7 +29,7 @@ scripts/
   measure_inference_energy.py latency and energy per prediction
   plot_metrics.py, plot_model.py
 tests/                        unit and API tests (run in GitHub Actions)
-tfjs_model/                   converted model used by the mobile app
+tfjs_model/                   TensorFlow.js conversion of the model (for on-device inference)
 ```
 
 ## Model
@@ -127,7 +127,7 @@ See [docs/datasets.md](docs/datasets.md) for public chest X-ray datasets that ca
 
 ## Changelog
 
-- **Nov 2024**: M.Tech project. VGG16 model, Flask prediction API, mobile app integration, evaluation on six datasets.
+- **Nov 2024**: M.Tech project. VGG16 model, Flask prediction API, mobile app, TensorFlow.js model conversion, evaluation on six datasets.
 - **Dec 2026**: refactored into a package; implemented FedAvg and the federated server endpoints (the earlier weight-update endpoint was a placeholder); tf.data pipeline; evaluation, simulation and energy-measurement scripts; tests and CI.
 
 > For research and education only. Not a medical device.
