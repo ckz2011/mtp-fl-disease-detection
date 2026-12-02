@@ -169,3 +169,9 @@ cython_debug/
 
 # End of https://www.toptal.com/developers/gitignore/api/flask
 pneumonia_model.h5
+### Project ###
+data/
+models/
+results/
+*.keras
+*.h5

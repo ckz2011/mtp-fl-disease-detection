@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest>=8
+# optional: energy estimates on machines without readable RAPL counters
+# codecarbon>=2.4
